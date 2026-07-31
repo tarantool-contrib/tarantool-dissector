@@ -38,9 +38,19 @@ per-request-type histogram for each capture, so a regression that drops or
 misclassifies PDUs surfaces as a count mismatch (these are properties of the
 frozen fixtures — re-capturing one means updating its numbers). It also checks
 that every declared display filter (`tnt.type`, `tnt.request`, `tnt.sync`,
-`tnt.schema_version`, `tnt.stream_id`, `tnt.response`) is registered and usable,
-that both request and response PDUs are classified, and — where the capture is a
-clean request/response exchange — that every response's sync matches a request.
+`tnt.schema_version`, `tnt.stream_id`, `tnt.response`, `tnt.response_in`,
+`tnt.request_in`, `tnt.reply_time`) is registered and usable, that both request
+and response PDUs are classified, and — where the capture is a clean
+request/response exchange — that every response's sync matches a request.
+
+Request/response linking is covered per PDU rather than per frame: the number of
+requests pointing forward at a reply must equal the number of replies pointing
+back, on the modern protocol, on legacy 1.5 (whose fixture leaves `req_id` at 0
+throughout, so the pairing falls back to FIFO order) and on the pipelined,
+reassembled replication mesh capture. The linking cases run `tshark -2`, since a
+request only learns its reply on a second pass; one of them also asserts the
+one-pass behaviour — replies still link back, and no request is prematurely
+flagged as unanswered.
 
 Each scenario runs against **both install forms** — the amalgamated build and
 the modular `src/` loader — discovered automatically (`DISS` pins a single

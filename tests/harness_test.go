@@ -350,6 +350,43 @@ func (r *run) syncPaired() {
 	}
 }
 
+// pduLinks returns the request/response links as parallel token lists: the
+// frame each request points forward to, and the frame each response points back
+// to. Both are PDU-scoped, so a frame pipelining four requests contributes four
+// tokens.
+func (r *run) pduLinks() (forward, back []string) {
+	r.t.Helper()
+	return r.tokens("tnt.response_in"), r.tokens("tnt.request_in")
+}
+
+// linksPaired asserts the linking is symmetric: exactly as many requests point
+// at a response as responses point back at a request, and every response's
+// request_in names a frame that carries a request. A mismatch is the signature
+// of PDUs whose pairing state collided (the reassembly case, where two PDUs of
+// one frame are both dissected at offset 0).
+func (r *run) linksPaired(wantPairs int) {
+	r.t.Helper()
+	forward, back := r.pduLinks()
+	assert.Equalf(r.t, wantPairs, len(back), "%s: responses linked back to a request", r.label())
+	assert.Equalf(r.t, len(back), len(forward),
+		"%s: requests linked forward (%d) vs responses linked back (%d)", r.label(), len(forward), len(back))
+
+	requestFrames := map[string]bool{}
+	for _, f := range r.fieldWhere("frame.number", "tnt.response==0") {
+		requestFrames[f] = true
+	}
+	for _, f := range back {
+		assert.Truef(r.t, requestFrames[f],
+			"%s: tnt.request_in points at frame %s, which carries no request", r.label(), f)
+	}
+}
+
+// noReplyFrames counts frames carrying the "no reply" expert.
+func (r *run) noReplyFrames() int {
+	r.t.Helper()
+	return r.frames(`_ws.expert.message=="No reply seen for this request"`)
+}
+
 // decodesCleanly asserts no Lua error (tree or stderr), no payload-bearing frame
 // left as generic "Data" (catches silent gaps), and no malformed dissection.
 func (r *run) decodesCleanly() {

@@ -3,7 +3,22 @@ package dissector
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
+
+// uniq returns the distinct values of toks, in first-seen order.
+func uniq(toks []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, t := range toks {
+		if !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
 
 var replicationPorts = []string{
 	"-d", "tcp.port==3311,tarantool",
@@ -32,6 +47,10 @@ var scenarios = []struct {
 	{"datetime_negative", testDatetimeNegative},
 	{"reassembly", testReassembly},
 	{"misc_opcodes", testMiscOpcodes},
+	{"req_resp_linking", testReqRespLinking},
+	{"legacy_linking", testLegacyLinking},
+	{"linking_pipelined", testLinkingPipelined},
+	{"no_reply_expert", testNoReplyExpert},
 }
 
 // The exact PDU totals and per-request-type counts below are properties of the
@@ -50,13 +69,16 @@ func TestDissector(t *testing.T) {
 	}
 }
 
-// testFieldsRegistered verifies all six declared ProtoFields are registered and
-// usable as display filters, using the 2.11 capture (which exercises each one).
+// testFieldsRegistered verifies every declared ProtoField is registered and
+// usable as a display filter, using the 2.11 capture (which exercises each one).
+// Two-pass, because tnt.response_in is only known once the capture has been
+// walked past the request.
 func testFieldsRegistered(t *testing.T, f form) {
-	r := newRun(t, f, "tarantool-2.11.pcap")
+	r := newRun(t, f, "tarantool-2.11.pcap", "-2")
 	for _, field := range []string{
 		"tnt.type", "tnt.request", "tnt.sync",
 		"tnt.schema_version", "tnt.stream_id", "tnt.response",
+		"tnt.response_in", "tnt.request_in", "tnt.reply_time",
 	} {
 		r.filterYields(field)
 	}
@@ -357,6 +379,94 @@ func testReassembly(t *testing.T, f form) {
 	// Assert only a prefix of the decoded body: Wireshark truncates a tree-item
 	// label near 240 chars, and the full expr is longer.
 	r.contains("eval return " + strings.Repeat("A", 100))
+}
+
+// Request/response linking on the modern protocol: every response points back at
+// its request, every request forward at its response, and both carry the elapsed
+// time. Run two-pass, which is what makes the backward-looking direction
+// (tnt.response_in on a request) available.
+func testReqRespLinking(t *testing.T, f form) {
+	r := newRun(t, f, "tarantool-2.11.pcap", "-2")
+	r.decodesCleanly()
+
+	// All 34 responses of this capture answer a request that is in it.
+	r.linksPaired(34)
+	r.containsAll("[Response in frame: ", "[Request in frame: ", "[Reply time: ")
+
+	// The id/OK exchange at the head of the capture, from both ends.
+	assert.Equal(t, []string{"8"}, r.fieldWhere("tnt.response_in", "frame.number==6"))
+	assert.Equal(t, []string{"6"}, r.fieldWhere("tnt.request_in", "frame.number==8"))
+
+	// Four selects pipelined in one frame, answered by four OKs in the next: each
+	// PDU links on its own, so both frames carry four link fields.
+	assert.Equal(t, []string{"12", "12", "12", "12"}, r.fieldWhere("tnt.response_in", "frame.number==11"))
+	assert.Equal(t, []string{"11", "11", "11", "11"}, r.fieldWhere("tnt.request_in", "frame.number==12"))
+
+	// Every measured latency is positive and (this is a loopback capture) small.
+	assert.Zero(t, r.frames("tnt.reply_time<=0"), "non-positive reply time")
+	assert.Zero(t, r.frames("tnt.reply_time>1"), "reply time over a second on a loopback capture")
+
+	// Nothing in this capture goes unanswered.
+	assert.Zero(t, r.noReplyFrames(), "unexpected 'no reply' expert")
+
+	// A response links back to its request on the first pass too, so the field is
+	// usable in a live capture; only the forward link needs the second pass.
+	one := newRun(t, f, "tarantool-2.11.pcap")
+	assert.Len(t, one.tokens("tnt.request_in"), 34)
+	assert.Empty(t, one.tokens("tnt.response_in"))
+	assert.Zero(t, one.noReplyFrames(), "'no reply' must not be claimed before the capture is fully walked")
+}
+
+// The legacy protocol pairs too, even though 1.5 clients leave req_id at 0: PDUs
+// sharing a key pair FIFO, which is the in-order semantics of that protocol.
+func testLegacyLinking(t *testing.T, f form) {
+	r := newRun(t, f, "tarantool-1.5.pcap", "-2", "-d", "tcp.port==33013,tarantool")
+	r.decodesCleanly()
+
+	assert.Equal(t, []string{"0"}, uniq(r.tokens("tnt.sync")), "fixture is expected to use req_id 0 throughout")
+	r.linksPaired(20)
+	r.containsAll("[Response in frame: ", "[Request in frame: ", "[Reply time: ")
+	assert.Zero(t, r.noReplyFrames(), "unexpected 'no reply' expert")
+}
+
+// Linking across a capture that pipelines PDUs and reassembles them: the mesh
+// replication fixture. Guards the regression where two PDUs of one frame were
+// both dissected at offset 0 (one completing a reassembled PDU, one following
+// it) and so shared a pairing slot -- which silently dropped one link and raised
+// a bogus "no reply" on the request that lost it.
+func testLinkingPipelined(t *testing.T, f form) {
+	r := newRun(t, f, "tarantool-replication-async.pcap", append([]string{"-2"}, replicationPorts...)...)
+	r.decodesCleanly()
+
+	r.linksPaired(818)
+	assert.Zero(t, r.noReplyFrames(), "unexpected 'no reply' expert")
+
+	// The frame that triggered the collision: four pipelined selects answered by
+	// two frames, the first of which also completes a reassembled response.
+	assert.Equal(t, []string{"2838", "2838", "2839", "2839"},
+		r.fieldWhere("tnt.response_in", "frame.number==2836"))
+	assert.Equal(t, []string{"2836", "2836"}, r.fieldWhere("tnt.request_in", "frame.number==2839"))
+
+	// Replicated rows carry no sync and take no part in pairing, so they must not
+	// be reported as unanswered requests.
+	assert.NotZero(t, r.frames("tnt.request==\"insert\" && !tnt.request_in"))
+}
+
+// A request the capture never answers is marked, and a non-final response chunk
+// links to its request without closing it.
+func testNoReplyExpert(t *testing.T, f form) {
+	r := newRun(t, f, "synthetic-misc.pcap", "-2")
+	r.decodesCleanly()
+
+	// nop (frame 2) and insert (frame 5) are never answered; insert_arrow is.
+	assert.Equal(t, 2, r.noReplyFrames())
+	assert.Equal(t, []string{"2", "5"}, r.fieldWhere("frame.number",
+		`_ws.expert.message=="No reply seen for this request"`))
+	r.contains("No reply seen for this request")
+
+	// The CHUNK push in frame 4 answers the insert_arrow in frame 1.
+	assert.Equal(t, []string{"1"}, r.fieldWhere("tnt.request_in", "frame.number==4"))
+	assert.Equal(t, []string{"4"}, r.fieldWhere("tnt.response_in", "frame.number==1"))
 }
 
 // Decoders/paths wired in but not reached by any real fixture: insert_arrow,
