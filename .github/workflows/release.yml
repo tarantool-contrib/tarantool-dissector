@@ -49,8 +49,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Release notes are this tag's CHANGELOG.md section, so the changelog
+          # stays the single source of truth. A tag the changelog does not cover
+          # falls back to GitHub's generated notes.
+          awk -v ver="${GITHUB_REF_NAME#v}" '
+            index($0, "## [" ver "]") == 1 { in_section = 1; next }
+            in_section && /^## \[/ { exit }
+            in_section && /^\[[^]]+\]:[ \t]/ { exit }   # trailing link definitions
+            in_section { print }
+          ' CHANGELOG.md > notes.md
+          if grep -q '[^[:space:]]' notes.md; then
+            notes="--notes-file notes.md"
+          else
+            echo "::warning::CHANGELOG.md has no $GITHUB_REF_NAME section; using generated notes"
+            notes="--generate-notes"
+          fi
+
           # Create the release if the tag has none yet, otherwise attach to the
-          # existing one (e.g. a release drafted in the UI), replacing a stale asset.
+          # existing one (e.g. a release drafted in the UI), replacing a stale
+          # asset and leaving its notes alone.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" \
               dist/tarantool.dissector.lua --clobber
@@ -58,5 +75,5 @@ jobs:
             gh release create "$GITHUB_REF_NAME" \
               dist/tarantool.dissector.lua \
               --title "$GITHUB_REF_NAME" \
-              --generate-notes
+              $notes
           fi
