@@ -49,6 +49,17 @@ The following display filter fields are available:
 | `tnt.schema_version` | schema version reported in responses |
 | `tnt.stream_id` | stream id of an interactive transaction |
 | `tnt.response` | `true` for responses, `false` for requests |
+| `tnt.response_in` | generated: frame that answered this request |
+| `tnt.request_in` | generated: frame carrying the request this answers |
+| `tnt.reply_time` | generated: time between request and reply, e.g. `tnt.reply_time > 0.01` |
+
+Requests and responses are linked by sync within a connection, so clicking
+`Response in frame` jumps to the reply and back. A request left unanswered by the
+end of the capture is flagged with a "No reply seen for this request" expert
+warning. Because a request only learns its reply once the capture has been read
+past it, `tnt.response_in`, the reply time on the request side and the "no reply"
+warning appear in the GUI and under `tshark -2`; a response links back to its
+request immediately, one pass or two.
 
 ### Installation
 

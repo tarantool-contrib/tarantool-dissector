@@ -638,6 +638,29 @@ local COMMANDS = {
 	[CHUNK] = { name = "CHUNK", is_response = true, decoder = parse_response },
 }
 
+-- Request types the server never answers, kept out of the request/response
+-- pairing so they neither mispair nor raise a spurious "no reply".
+local NO_PAIRING = {
+	[WATCH] = true,
+	[UNWATCH] = true,
+	[EVENT] = true,
+}
+
+-- The PDU's sync rendered as the string both directions key their pairing on:
+-- the exact wire value where the header offsets gave one (a sync >= 2^53 would
+-- otherwise pair by a rounded double), else the decoded number.
+local function sync_key(tvb, voff, header_data)
+	local exact = exact_uint(tvb, voff[SYNC])
+	if exact ~= nil then
+		return tostring(exact)
+	end
+	local sync = header_data[SYNC]
+	if type(sync) ~= "number" then
+		return nil
+	end
+	return string.format("%.0f", sync)
+end
+
 local function code_to_command(code)
 	-- A corrupt header can decode TYPE to a non-number (string/array/map, or a
 	-- uint64 >= 2^63 that msgpack_ext wraps into an ext marker). This runs before
@@ -741,6 +764,19 @@ local function dissect_modern(tvb, pinfo, tree, offset)
 		add_hdr_uint(nil, "group_id", GROUP_ID)
 		add_hdr_uint(nil, "thread_id", THREAD_ID)
 		add_hdr_uint(nil, "vclock_sync", VCLOCK_SYNC)
+
+		-- A CHUNK is a non-final response (box.session.push), so it links to its
+		-- request without closing it: the ones after it still pair.
+		if not NO_PAIRING[header_data[TYPE]] then
+			local entry = core.track_pdu(
+				pinfo,
+				offset,
+				command.is_response,
+				sync_key(tvb, voff, header_data),
+				header_data[TYPE] ~= CHUNK
+			)
+			core.add_link(subtree, header_range, pinfo, entry, command.is_response)
+		end
 
 		local body_range = (body_len > 0) and tvb(body_off, body_len) or tvb(offset, total)
 		local decoder = command.decoder or parser_not_implemented

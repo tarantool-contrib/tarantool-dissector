@@ -226,6 +226,11 @@ local function dissect_legacy(tvb, pinfo, tree, offset)
 		string.format("legacy header: type %d (%s), body_len %d, req_id 0x%08x", rtype, name, body_len, req_id)
 	)
 
+	-- 1.5 clients commonly leave req_id at 0; core.track_pdu pairs same-key PDUs
+	-- FIFO, which is exactly the in-order semantics of the legacy protocol.
+	local entry = core.track_pdu(pinfo, offset, is_response, string.format("%.0f", req_id), true)
+	core.add_link(subtree, tvb(offset, 12), pinfo, entry, is_response)
+
 	if body_len > 0 then
 		local body = tvb(offset + 12, body_len)
 		local ok = pcall(function()
