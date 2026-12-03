@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CI gains a Wireshark 5.x leg, which installs the latest Wireshark release from
   Homebrew, and every leg now fails if its tshark is not of the Wireshark
   version series the leg is named after.
+- A CI leg for the latest Wireshark 4.x, 4.6 from the Wireshark developers'
+  stable PPA, built with Lua 5.4. Until now CI tested 4.x on noble's 4.2 only.
 
 ## [0.1.1] - 2026-07-31
 

@@ -23,6 +23,9 @@ jobs:
           - name: Wireshark 5.x (Homebrew, Lua 5.5)
             source: brew
             version: "5"
+          - name: Wireshark 4.6 (PPA, Lua 5.4)
+            source: ppa
+            version: "4.6"
           - name: Wireshark 4.2 (noble, Lua 5.2)
             source: noble
             version: "4.2"
@@ -38,7 +41,8 @@ jobs:
 
       # Ubuntu packages Wireshark 5 nowhere yet, so the 5.x leg takes the latest
       # release from Homebrew, which the runner image ships preinstalled. Its
-      # bottle is built against Lua 5.5, while the apt legs use Lua 5.2.
+      # bottle is built against Lua 5.5. The latest 4.x comes from the Wireshark
+      # developers' stable PPA (Lua 5.4); noble and jammy ship Lua 5.2 builds.
       - name: Install tshark
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -56,6 +60,10 @@ jobs:
               | sudo tee /etc/apt/sources.list.d/jammy.list
             sudo apt-get update -qq
             sudo apt-get install -y -qq -t jammy tshark
+            ;;
+          ppa)
+            sudo add-apt-repository -y ppa:wireshark-dev/stable
+            sudo apt-get install -y -qq tshark
             ;;
           noble)
             sudo apt-get update -qq
