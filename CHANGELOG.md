@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Wireshark 5.x support, verified: the test suite passes on Wireshark 5.0.0
+  built with Lua 5.5, for both install forms, with no changes to the dissector.
+  CI gains a Wireshark 5.x leg, which installs the latest Wireshark release from
+  Homebrew, and every leg now fails if its tshark is not of the Wireshark
+  version series the leg is named after.
+
 ## [0.1.1] - 2026-07-31
 
 ### Added

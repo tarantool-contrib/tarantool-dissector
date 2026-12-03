@@ -60,11 +60,15 @@ the dissector (which would collide with the one under test). Run as a non-root
 user — Wireshark disables `-X lua_script` under root, and the suite skips itself
 in that case (and when no `tshark` is found).
 
-CI (`.github/workflows/tests.yml`) runs on every change across **Wireshark 3.x
-and 4.x** — both on `ubuntu-24.04`, the 3.x leg pulling Wireshark 3.6 from
-jammy's packages. Because `dist/` is not committed, the workflow first runs
-`./amalgamate.sh` to build it, then `go test ./tests/`, which exercises both the
-amalgamated build and the modular loader. The single amalgamated file is built
+CI (`.github/workflows/tests.yml`) runs on every change across **Wireshark 3.x,
+4.x and 5.x** — all on `ubuntu-24.04`: the 4.x leg uses noble's packages
+(Wireshark 4.2), the 3.x leg pulls Wireshark 3.6 from jammy's, and the 5.x leg
+installs the latest Wireshark release from Homebrew (5.0 at the time of
+writing), which is also the only leg running on Lua 5.5 — the apt packages use
+Lua 5.2. Each leg checks that its tshark really is of the Wireshark version
+series it is named after. Because `dist/` is not committed, the workflow first
+runs `./amalgamate.sh` to build it, then `go test ./tests/`, which exercises both
+the amalgamated build and the modular loader. The single amalgamated file is built
 and attached to the GitHub Release by a separate tag-triggered workflow
 (`.github/workflows/release.yml`); see [INSTALLATION.md](INSTALLATION.md).
 

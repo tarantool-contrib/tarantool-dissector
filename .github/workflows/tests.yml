@@ -16,11 +16,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # source: where tshark comes from; version: the Wireshark version prefix
+        # that source must provide, checked below so a leg can't silently test
+        # another series than its name claims.
         include:
-          - name: Wireshark 4.x (noble)
-            jammy: false
-          - name: Wireshark 3.x (jammy)
-            jammy: true
+          - name: Wireshark 5.x (Homebrew, Lua 5.5)
+            source: brew
+            version: "5"
+          - name: Wireshark 4.2 (noble, Lua 5.2)
+            source: noble
+            version: "4.2"
+          - name: Wireshark 3.6 (jammy, Lua 5.2)
+            source: jammy
+            version: "3.6"
     steps:
       - uses: actions/checkout@v7
 
@@ -28,22 +36,45 @@ jobs:
         with:
           go-version: stable
 
+      # Ubuntu packages Wireshark 5 nowhere yet, so the 5.x leg takes the latest
+      # release from Homebrew, which the runner image ships preinstalled. Its
+      # bottle is built against Lua 5.5, while the apt legs use Lua 5.2.
       - name: Install tshark
         env:
           DEBIAN_FRONTEND: noninteractive
+          HOMEBREW_NO_ANALYTICS: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          if ${{ matrix.jammy }}; then
+          case "${{ matrix.source }}" in
+          brew)
+            brew=/home/linuxbrew/.linuxbrew/bin/brew
+            "$brew" install wireshark
+            echo "$("$brew" --prefix)/bin" >> "$GITHUB_PATH"
+            ;;
+          jammy)
             echo "deb http://archive.ubuntu.com/ubuntu jammy main universe" \
               | sudo tee /etc/apt/sources.list.d/jammy.list
             sudo apt-get update -qq
             sudo apt-get install -y -qq -t jammy tshark
-          else
+            ;;
+          noble)
             sudo apt-get update -qq
             sudo apt-get install -y -qq tshark
-          fi
+            ;;
+          esac
 
       - name: Show tshark version
-        run: tshark --version | head -1
+        run: |
+          tshark --version | head -1
+          tshark --version | grep -oE 'Lua [0-9.]+' | head -1 || true
+          got=$(tshark --version | head -1 | sed -nE 's/.*Wireshark\) ([0-9][0-9.]*).*/\1/p')
+          case "$got" in
+          "${{ matrix.version }}".*) ;;
+          *)
+            echo "::error::expected Wireshark ${{ matrix.version }}.x, got '${got:-unknown}'"
+            exit 1
+            ;;
+          esac
 
       - name: Build the amalgamated dissector
         run: sh amalgamate.sh
