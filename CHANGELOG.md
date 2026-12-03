@@ -7,19 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-03
+
+Both install forms were verified on Wireshark 5.0.0 (Lua 5.5) and 4.6.9
+(Lua 5.4). The dissector code is unchanged.
+
 ### Added
 
-- Wireshark 5.x support, verified: the test suite passes on Wireshark 5.0.0
-  built with Lua 5.5, for both install forms, with no changes to the dissector.
-  CI gains a Wireshark 5.x leg, which installs the latest Wireshark release from
-  Homebrew, and every leg now fails if its tshark is not of the Wireshark
-  version series the leg is named after.
-- A CI leg for the latest Wireshark 4.x, 4.6 from the Wireshark developers'
-  stable PPA, built with Lua 5.4. Until now CI tested 4.x on noble's 4.2 only.
-- A README section on the Wireshark 5 features that work with the dissector's
-  fields: the Distribution dialog, packet tagging (with a ready `tagrules.jsonc`
-  for slow, failed and unanswered requests), per-packet process information and
-  the Lua debugger.
+- Documented how to use Wireshark 5 features with the dissector: the
+  Distribution dialog, packet tagging, per-packet process information, and
+  the Lua debugger. The README includes tagging rules for slow, failed, and
+  unanswered requests.
 
 ## [0.1.1] - 2026-07-31
 
@@ -68,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TCP reassembly of PDUs split across segments, and several pipelined PDUs in one
   segment.
 
-[Unreleased]: https://github.com/bigbes/tarantool-dissector/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/bigbes/tarantool-dissector/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/bigbes/tarantool-dissector/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/bigbes/tarantool-dissector/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bigbes/tarantool-dissector/releases/tag/v0.1.0
