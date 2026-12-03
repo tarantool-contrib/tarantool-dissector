@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version series the leg is named after.
 - A CI leg for the latest Wireshark 4.x, 4.6 from the Wireshark developers'
   stable PPA, built with Lua 5.4. Until now CI tested 4.x on noble's 4.2 only.
+- A README section on the Wireshark 5 features that work with the dissector's
+  fields: the Distribution dialog, packet tagging (with a ready `tagrules.jsonc`
+  for slow, failed and unanswered requests), per-packet process information and
+  the Lua debugger.
 
 ## [0.1.1] - 2026-07-31
 

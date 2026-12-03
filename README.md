@@ -131,6 +131,52 @@ legacy port too — set the Tarantool port preference to 33013, or use *Decode
 As… → tcp.port 33013 → Tarantool*. (This is why the test suite passes
 `-d tcp.port==33013,tarantool` for the 1.5 capture.)
 
+### Wireshark 5 features
+
+The same dissector runs on Wireshark 3.6 through 5.0. Wireshark 5.0 adds a
+few features that work with its fields out of the box; older versions simply
+lack them.
+
+- **Distribution** (*Statistics → Distribution*, or *Distribution* in the
+  context menu of a field). Counts how often each value of up to four fields
+  occurs: `tnt.request` gives the request mix of a capture,
+  `tnt.request,ip.src` the mix per client.
+- **Packet tagging** (*View → Tagging Rules…*). Shows a tag in the packet list
+  for every packet matching a display filter and sets `frame.tag`. Tagging is
+  done by the GUI only; tshark does not apply the rules. For example, a
+  `tagrules.jsonc` in the profile folder that tags slow replies, error replies
+  and unanswered requests:
+
+  ```jsonc
+  [
+    { "Slow Tarantool reply": { "filter": "tnt.reply_time > 0.1", "tag": "🐢", "enabled": true } },
+    { "Tarantool error": { "filter": "tnt.type >= 0x8000", "tag": "❌", "enabled": true } },
+    { "No Tarantool reply": { "filter": "tnt.no_reply.expert", "tag": "❓", "enabled": true } }
+  ]
+  ```
+
+  `tnt.type >= 0x8000` matches error replies of the modern protocol only. A
+  request learns its reply time and its "no reply" warning only once the
+  capture has been read past it, so these tags are complete after the capture
+  is loaded or the live capture is stopped.
+- **Process information.** Capturing with `--process-info` (or the *Output* tab
+  of *Capture Options*) records which local process sent or received each
+  packet, so a Tarantool request can be traced to the application that made it:
+
+  ```sh
+  tshark -i lo -f "tcp port 3301" --process-info -w tarantool.pcapng
+  tshark -X lua_script:/path/to/tarantool.lua -r tarantool.pcapng \
+    -T fields -e tnt.request -e frame.process.pid -e frame.process.name
+  ```
+
+- **Lua debugger** (*Tools → Lua Debugger*). Sets breakpoints, steps through and
+  inspects variables of Lua plugins, this dissector included. The modular
+  loader runs each `src/` module from its own file, which makes it the
+  easier form to step through.
+
+Wireshark 5 can also be built with Lua 5.5, as Homebrew's build is. CI runs the
+dissector on Lua 5.2 (Wireshark 3.6 and 4.2), 5.4 (4.6) and 5.5 (5.0).
+
 ### Tests
 
 The dissector is verified against captures from real servers of several
